@@ -1,0 +1,39 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
+# Distribution / packaging
+dist/
+build/
+*.egg-info/
+
+# Environments
+.venv/
+envs/
+venv/
+
+# Telemetry and local logs
+*.log
+hp_camera.log
+calibration.json
+
+# Demonstrations & large HDF5 datasets (commit demo structure, ignore recordings)
+data/demos/*.hdf5
+data/demos/*.tmp
+data/demos/rejected/
+data/lerobot/
+runs/
+
+# IDE & Editor artifacts
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db

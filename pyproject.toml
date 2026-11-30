@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aloha-hand-teleop"
+version = "1.0.0"
+description = "Zero-hardware, real-time vision-based dual-camera teleoperation system for simulated ALOHA 2 manipulation in MuJoCo"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+authors = [
+    { name = "Anand Bhasme" }
+]
+keywords = [
+    "robotics",
+    "teleoperation",
+    "imitation-learning",
+    "aloha",
+    "mujoco",
+    "mediapipe",
+    "act",
+    "diffusion-policy",
+    "lerobot"
+]
+dependencies = [
+    "mujoco>=3.1.1",
+    "mediapipe>=0.10.0",
+    "numpy>=1.24.0",
+    "opencv-python>=4.8.0",
+    "h5py>=3.8.0"
+]
+
+[project.optional-dependencies]
+train = [
+    "lerobot[training,dataset,diffusion]==0.7.0",
+    "torch>=2.0.0"
+]
+docs = [
+    "weasyprint>=60.0"
+]

@@ -1,0 +1,6 @@
+# Core dependencies for real-time teleoperation, simulation & recording
+mujoco>=3.1.1
+mediapipe>=0.10.0
+numpy>=1.24.0
+opencv-python>=4.8.0
+h5py>=3.8.0
