@@ -96,6 +96,7 @@ Start the teleoperation interface:
 | `SPACE` | **Engage / Clutch** | Pauses or resumes arm tracking. Move your hand to a comfortable rest position while paused. |
 | `ENTER` | **Save Episode** | Manually saves the current episode (successful tasks auto-save upon goal completion). |
 | `BACKSPACE` | **Discard Episode** | Resets the scene and clears the demonstration buffer if an error occurs. |
+| `v` | **Cycle Camera Views** | Cycles between 4 display modes: `operator`, `record` (top+wrist), `wrist`, and `dual`. |
 | `m` | **Toggle Manual Mode** | Switches between Cartesian IK control and individual finger/wrist actuator control. |
 | `j` | **Cycle Mapping** | Cycles between Cartesian mode (`ee`), manual actuator mode (`manual`), and joint mode (`joints`). |
 | `o` | **Toggle Orientation** | Toggles easy gripper yaw twist vs full 3-axis rotational tracking. |
@@ -123,6 +124,17 @@ Moving your hand in space produces **zero motion**. Instead, individual hand art
 * **Wrist Pitch (tilt up/down):** Moves `wrist_angle` joint.
 * **Wrist Roll (twist hand):** Spins `wrist_rotate` joint.
 * **Thumb-Index Pinch:** Closes/opens `gripper`.
+
+---
+
+## Camera View Modes (`--view` or press `v`)
+
+You can switch what you see during live teleoperation by pressing **`v`** or launching with `--view <mode>`:
+
+* **`operator` (Default):** Third-person view from where you sit (with table plumb-line marker) + side elevation view + hand webcam.
+* **`record`:** The exact 2 camera streams recorded in the dataset: **Top View** (`top_work`, large 800×600) + **Wrist Camera** (`wrist_cam_right`, 400×300) + hand webcam. Clean view without artificial simulator markers.
+* **`wrist`:** Inverts the recorded views: **Wrist Camera** (`wrist_cam_right`, large 800×600) for micro-precision grasping alignment + **Top View** (`top_work`, 400×300) + hand webcam.
+* **`dual`:** Side-by-side view showing both recorded cameras at equal size (Top view on left, Wrist camera on right) with a corner picture-in-picture hand tracker.
 
 ---
 

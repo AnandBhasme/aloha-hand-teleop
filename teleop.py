@@ -4,6 +4,7 @@ Keys (click the window first):
     SPACE      engage / pause the arm (clutch: move your hand freely while paused)
     ENTER      save this episode now
     BACKSPACE  throw this episode away and reset
+    v          cycle camera view: operator <-> record (top+wrist) <-> wrist <-> dual
     m          toggle manual actuator mode (finger curls & wrist bends)
     j          cycle mapping modes: ee (Cartesian IK) <-> manual <-> joints
     o          orientation: easy (twist only) <-> full 3-axis
@@ -111,24 +112,64 @@ def drop_marker(env, scene):
         scene.ngeom += 1
 
 
-def compose(env, renderer, cam_view, lines, border):
-    views = []
-    for name in ("operator", "side"):
-        renderer.update_scene(env.data, camera=name)
-        drop_marker(env, renderer.scene)
-        views.append(cv2.cvtColor(renderer.render(), cv2.COLOR_RGB2BGR))
-    main, side = views
-    text(main, "from your seat", (10, 470))
-    inset = cv2.resize(side, (400, 300))
-    text(inset, "side view", (8, 290))
-    webcam = cv2.resize(cam_view, (400, 300))
-    column = np.vstack([webcam, inset])
-    big = cv2.resize(main, (800, 600))
-    canvas = np.hstack([big, column])
+def compose(env, renderer, cam_view, lines, border, view_mode="operator"):
+    if view_mode == "dual":
+        canvas = np.zeros((600, 1200, 3), np.uint8)
+        renderer.update_scene(env.data, camera="top_work")
+        top_img = cv2.resize(cv2.cvtColor(renderer.render(), cv2.COLOR_RGB2BGR), (600, 450))
+        text(top_img, "RECORDING: top view [top_work]", (10, 430), color=(0, 255, 255))
+
+        renderer.update_scene(env.data, camera="wrist_cam_right")
+        wrist_img = cv2.resize(cv2.cvtColor(renderer.render(), cv2.COLOR_RGB2BGR), (600, 450))
+        text(wrist_img, "RECORDING: wrist camera [wrist_cam_right]", (10, 430), color=(0, 255, 255))
+
+        canvas[75:525, 0:600] = top_img
+        canvas[75:525, 600:1200] = wrist_img
+
+        pip = cv2.resize(cam_view, (200, 150))
+        text(pip, "hand tracker", (6, 18), scale=0.45)
+        cv2.rectangle(pip, (0, 0), (199, 149), (100, 100, 100), 2)
+        canvas[440:590, 990:1190] = pip
+
+        if border:
+            cv2.rectangle(canvas, (0, 75), (599, 524), border, 4)
+            cv2.rectangle(canvas, (600, 75), (1199, 524), border, 4)
+    else:
+        if view_mode == "record":
+            cam_main, cam_inset = "top_work", "wrist_cam_right"
+            label_main, label_inset = "RECORDING: top view [top_work]", "RECORDING: wrist camera [wrist_cam_right]"
+            add_marker = False
+        elif view_mode == "wrist":
+            cam_main, cam_inset = "wrist_cam_right", "top_work"
+            label_main, label_inset = "RECORDING: wrist camera [wrist_cam_right]", "RECORDING: top view [top_work]"
+            add_marker = False
+        else:  # operator
+            cam_main, cam_inset = "operator", "side"
+            label_main, label_inset = "from your seat", "side view"
+            add_marker = True
+
+        renderer.update_scene(env.data, camera=cam_main)
+        if add_marker:
+            drop_marker(env, renderer.scene)
+        main = cv2.cvtColor(renderer.render(), cv2.COLOR_RGB2BGR)
+
+        renderer.update_scene(env.data, camera=cam_inset)
+        if add_marker:
+            drop_marker(env, renderer.scene)
+        side = cv2.cvtColor(renderer.render(), cv2.COLOR_RGB2BGR)
+
+        text(main, label_main, (10, 470), color=(0, 255, 255) if not add_marker else (255, 255, 255))
+        inset = cv2.resize(side, (400, 300))
+        text(inset, label_inset, (8, 290), color=(0, 255, 255) if not add_marker else (255, 255, 255))
+        webcam = cv2.resize(cam_view, (400, 300))
+        column = np.vstack([webcam, inset])
+        big = cv2.resize(main, (800, 600))
+        canvas = np.hstack([big, column])
+        if border:
+            cv2.rectangle(canvas, (0, 0), (799, 599), border, 6)
+
     for i, (s, color) in enumerate(lines):
         text(canvas, s, (12, 26 + 24 * i), color, 0.6)
-    if border:
-        cv2.rectangle(canvas, (0, 0), (799, 599), border, 6)
     return canvas
 
 
@@ -146,6 +187,8 @@ def main():
     p.add_argument("--mode", choices=["ee", "joints", "manual"], default="ee",
                    help="ee: Cartesian IK | manual: independent finger/wrist actuators | joints: legacy spatial")
     p.add_argument("--orientation", choices=["easy", "full"], default="easy")
+    p.add_argument("--view", choices=["operator", "record", "wrist", "dual"], default="operator",
+                   help="camera view: operator (seat+side) | record (top+wrist) | wrist (wrist+top) | dual (side-by-side recorded)")
     p.add_argument("--gain", type=float, default=1.3)
     p.add_argument("--data", default=str(ROOT / "data" / "demos"))
     p.add_argument("--max-seconds", type=float, default=40)
@@ -184,6 +227,7 @@ def main():
     action = env.ctrl_action()
     message, message_until = "press SPACE with your hand in view", time.monotonic() + 6
     period, tick, loop_hz = 1 / CONTROL_HZ, time.monotonic(), float(CONTROL_HZ)
+    view_mode = args.view
 
     def say(s, seconds=3):
         nonlocal message, message_until
@@ -201,7 +245,8 @@ def main():
             cv2.imshow(WINDOW, notice)
             cv2.waitKey(1)
         path = recorder.save(success, {"mode": mapper.mode, "orientation": mapper.orientation,
-                                       "depth": "side camera" if args.side else args.source})
+                                       "depth": "side camera" if args.side else args.source,
+                                       "view": view_mode})
         say(f"saved {path.name} ({n / CONTROL_HZ:.1f}s, {'success' if success else 'NOT successful'})"
             if path else "too short, not saved")
         env.reset()
@@ -239,13 +284,13 @@ def main():
             if mapper.mode == "manual":
                 lines = [
                     (f"{status}  {len(recorder) / CONTROL_HZ:4.1f}s   demos: {recorder.count()}", color),
-                    (f"MANUAL MODE (spatial movement ignored)  gain {mapper.gain:.1f}  {loop_hz:.0f} Hz", (0, 255, 255)),
+                    (f"MANUAL MODE  view: {view_mode}  gain {mapper.gain:.1f}  {loop_hz:.0f} Hz", (0, 255, 255)),
                     ("Waist:Yaw | Shldr:Index | Elb:Middle | Roll:Ring | Wrist:Tilt/Twist | Grip:Pinch", (220, 220, 220)),
                 ]
             else:
                 lines = [
                     (f"{status}  {len(recorder) / CONTROL_HZ:4.1f}s   demos: {recorder.count()}", color),
-                    (f"{mapper.mode} / {mapper.orientation}  gain {mapper.gain:.1f}  {loop_hz:.0f} Hz"
+                    (f"{mapper.mode} / {mapper.orientation}  view: {view_mode}  gain {mapper.gain:.1f}  {loop_hz:.0f} Hz"
                      + (f"  cam {camera.fps:.0f} fps" if camera else "  (remote hand)"), (230, 230, 230)),
                 ]
             if isinstance(source, SideDepth):
@@ -271,7 +316,7 @@ def main():
                 cam_view = np.zeros((480, 640, 3), np.uint8)
                 text(cam_view, "hand from network: " + ("ok" if hand else "waiting"), (60, 240), scale=0.9)
             border = (0, 0, 255) if info["arm_table"] else (80, 255, 80) if info["grasp"] else None
-            cv2.imshow(WINDOW, compose(env, renderer, cam_view, lines, border))
+            cv2.imshow(WINDOW, compose(env, renderer, cam_view, lines, border, view_mode=view_mode))
 
             key = cv2.waitKey(1) & 0xFF
             if key in (ord("q"), 27) or cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
@@ -288,6 +333,10 @@ def main():
                 env.reset()
                 action = env.ctrl_action()
                 say("discarded")
+            elif key == ord("v"):
+                modes = ["operator", "record", "wrist", "dual"]
+                view_mode = modes[(modes.index(view_mode) + 1) % len(modes)]
+                say(f"view: {view_mode}")
             elif key == ord("o"):
                 mapper.orientation = "full" if mapper.orientation == "easy" else "easy"
                 mapper.release()
