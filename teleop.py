@@ -4,7 +4,8 @@ Keys (click the window first):
     SPACE      engage / pause the arm (clutch: move your hand freely while paused)
     ENTER      save this episode now
     BACKSPACE  throw this episode away and reset
-    v          cycle camera view: operator <-> record (top+wrist) <-> wrist <-> dual
+    v          cycle camera view: record (wrist+top) <-> top <-> dual <-> operator
+    f          toggle motion perspective frame: wrist (wrist cam) <-> world (table/top cam)
     m          toggle manual actuator mode (finger curls & wrist bends)
     j          cycle mapping modes: ee (Cartesian IK) <-> manual <-> joints
     o          orientation: easy (twist only) <-> full 3-axis
@@ -112,19 +113,19 @@ def drop_marker(env, scene):
         scene.ngeom += 1
 
 
-def compose(env, renderer, cam_view, lines, border, view_mode="operator"):
+def compose(env, renderer, cam_view, lines, border, view_mode="record"):
     if view_mode == "dual":
         canvas = np.zeros((600, 1200, 3), np.uint8)
-        renderer.update_scene(env.data, camera="top_work")
-        top_img = cv2.resize(cv2.cvtColor(renderer.render(), cv2.COLOR_RGB2BGR), (600, 450))
-        text(top_img, "RECORDING: top view [top_work]", (10, 430), color=(0, 255, 255))
-
         renderer.update_scene(env.data, camera="wrist_cam_right")
         wrist_img = cv2.resize(cv2.cvtColor(renderer.render(), cv2.COLOR_RGB2BGR), (600, 450))
         text(wrist_img, "RECORDING: wrist camera [wrist_cam_right]", (10, 430), color=(0, 255, 255))
 
-        canvas[75:525, 0:600] = top_img
-        canvas[75:525, 600:1200] = wrist_img
+        renderer.update_scene(env.data, camera="top_work")
+        top_img = cv2.resize(cv2.cvtColor(renderer.render(), cv2.COLOR_RGB2BGR), (600, 450))
+        text(top_img, "RECORDING: top view [top_work]", (10, 430), color=(0, 255, 255))
+
+        canvas[75:525, 0:600] = wrist_img
+        canvas[75:525, 600:1200] = top_img
 
         pip = cv2.resize(cam_view, (200, 150))
         text(pip, "hand tracker", (6, 18), scale=0.45)
@@ -136,12 +137,12 @@ def compose(env, renderer, cam_view, lines, border, view_mode="operator"):
             cv2.rectangle(canvas, (600, 75), (1199, 524), border, 4)
     else:
         if view_mode == "record":
-            cam_main, cam_inset = "top_work", "wrist_cam_right"
-            label_main, label_inset = "RECORDING: top view [top_work]", "RECORDING: wrist camera [wrist_cam_right]"
-            add_marker = False
-        elif view_mode == "wrist":
             cam_main, cam_inset = "wrist_cam_right", "top_work"
             label_main, label_inset = "RECORDING: wrist camera [wrist_cam_right]", "RECORDING: top view [top_work]"
+            add_marker = False
+        elif view_mode == "top":
+            cam_main, cam_inset = "top_work", "wrist_cam_right"
+            label_main, label_inset = "RECORDING: top view [top_work]", "RECORDING: wrist camera [wrist_cam_right]"
             add_marker = False
         else:  # operator
             cam_main, cam_inset = "operator", "side"
@@ -187,8 +188,10 @@ def main():
     p.add_argument("--mode", choices=["ee", "joints", "manual"], default="ee",
                    help="ee: Cartesian IK | manual: independent finger/wrist actuators | joints: legacy spatial")
     p.add_argument("--orientation", choices=["easy", "full"], default="easy")
-    p.add_argument("--view", choices=["operator", "record", "wrist", "dual"], default="operator",
-                   help="camera view: operator (seat+side) | record (top+wrist) | wrist (wrist+top) | dual (side-by-side recorded)")
+    p.add_argument("--view", choices=["record", "top", "dual", "operator"], default="record",
+                   help="camera view: record (wrist main+top inset) | top (top main+wrist inset) | dual (side-by-side) | operator")
+    p.add_argument("--frame", choices=["wrist", "world", "auto"], default="auto",
+                   help="control perspective frame: wrist (align to wrist cam) | world (align to table/top cam) | auto")
     p.add_argument("--gain", type=float, default=1.3)
     p.add_argument("--data", default=str(ROOT / "data" / "demos"))
     p.add_argument("--max-seconds", type=float, default=40)
@@ -203,7 +206,8 @@ def main():
         p.error("--hp needs --side right or --side left: where that laptop is relative to you")
 
     env = PickPlaceEnv()
-    mapper = Mapper(env, args.mode, args.orientation, args.gain)
+    frame = ("wrist" if args.view in ("record", "dual") else "world") if args.frame == "auto" else args.frame
+    mapper = Mapper(env, args.mode, args.orientation, args.gain, frame=frame)
     recorder = Recorder(env, args.data)
     renderer = mujoco.Renderer(env.model, 480, 640)
 
@@ -246,7 +250,7 @@ def main():
             cv2.waitKey(1)
         path = recorder.save(success, {"mode": mapper.mode, "orientation": mapper.orientation,
                                        "depth": "side camera" if args.side else args.source,
-                                       "view": view_mode})
+                                       "view": view_mode, "frame": mapper.frame})
         say(f"saved {path.name} ({n / CONTROL_HZ:.1f}s, {'success' if success else 'NOT successful'})"
             if path else "too short, not saved")
         env.reset()
@@ -284,13 +288,13 @@ def main():
             if mapper.mode == "manual":
                 lines = [
                     (f"{status}  {len(recorder) / CONTROL_HZ:4.1f}s   demos: {recorder.count()}", color),
-                    (f"MANUAL MODE  view: {view_mode}  gain {mapper.gain:.1f}  {loop_hz:.0f} Hz", (0, 255, 255)),
+                    (f"MANUAL MODE  view: {view_mode}  frame: {mapper.frame}  gain {mapper.gain:.1f}  {loop_hz:.0f} Hz", (0, 255, 255)),
                     ("Waist:Yaw | Shldr:Index | Elb:Middle | Roll:Ring | Wrist:Tilt/Twist | Grip:Pinch", (220, 220, 220)),
                 ]
             else:
                 lines = [
                     (f"{status}  {len(recorder) / CONTROL_HZ:4.1f}s   demos: {recorder.count()}", color),
-                    (f"{mapper.mode} / {mapper.orientation}  view: {view_mode}  gain {mapper.gain:.1f}  {loop_hz:.0f} Hz"
+                    (f"{mapper.mode} / {mapper.orientation}  view: {view_mode}  frame: {mapper.frame}  gain {mapper.gain:.1f}  {loop_hz:.0f} Hz"
                      + (f"  cam {camera.fps:.0f} fps" if camera else "  (remote hand)"), (230, 230, 230)),
                 ]
             if isinstance(source, SideDepth):
@@ -334,9 +338,16 @@ def main():
                 action = env.ctrl_action()
                 say("discarded")
             elif key == ord("v"):
-                modes = ["operator", "record", "wrist", "dual"]
+                modes = ["record", "top", "dual", "operator"]
                 view_mode = modes[(modes.index(view_mode) + 1) % len(modes)]
-                say(f"view: {view_mode}")
+                if args.frame == "auto":
+                    mapper.frame = "wrist" if view_mode in ("record", "dual") else "world"
+                    mapper.release()
+                say(f"view: {view_mode} (frame: {mapper.frame})")
+            elif key == ord("f"):
+                mapper.frame = "world" if mapper.frame == "wrist" else "wrist"
+                mapper.release()
+                say(f"motion perspective frame: {mapper.frame}")
             elif key == ord("o"):
                 mapper.orientation = "full" if mapper.orientation == "easy" else "easy"
                 mapper.release()

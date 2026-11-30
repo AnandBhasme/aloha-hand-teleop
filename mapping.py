@@ -32,8 +32,9 @@ def pinch_to_grip(pinch):
 
 
 class Mapper:
-    def __init__(self, env, mode="ee", orientation="easy", gain=1.3):
+    def __init__(self, env, mode="ee", orientation="easy", gain=1.3, frame="world"):
         self.env, self.mode, self.orientation, self.gain = env, mode, orientation, gain
+        self.frame = frame  # "wrist" (aligned to wrist camera) or "world" (aligned to top/table)
         self.ref = None
 
     @property
@@ -48,9 +49,17 @@ class Mapper:
         curls = hand.curls.copy() if (hasattr(hand, "curls") and hand.curls is not None) else np.zeros(4)
         pitch = getattr(hand, "pitch", 0.0)
         yaw = getattr(hand, "yaw", 0.0)
+
+        # Capture wrist camera coordinate frame at engage time for perspective alignment:
+        cam_id = self.env.model.camera("wrist_cam_right").id
+        R_cam = self.env.data.cam_xmat[cam_id].reshape(3, 3)
+        u_right, u_up, u_fwd = R_cam[0].copy(), R_cam[1].copy(), -R_cam[2].copy()
+        cam_frame = np.column_stack([u_right, u_fwd, u_up])
+
         self.ref = {"pos": hand.pos.copy(), "rot": hand.rot.copy(), "roll": hand.roll,
                     "pitch": pitch, "yaw": yaw, "curls": curls,
-                    "ee_pos": pos, "ee_rot": rot, "q": q}
+                    "ee_pos": pos, "ee_rot": rot, "q": q,
+                    "cam_frame": cam_frame}
         self.q = q
         self.grip = float(action[6])
         self.gripper_armed = False
@@ -92,6 +101,8 @@ class Mapper:
 
         elif self.mode == "joints":
             delta = hand.pos - r["pos"]
+            if self.frame == "wrist":
+                delta = r["cam_frame"] @ delta
             turn = rotvec(hand.rot @ r["rot"].T)
             offset = np.array([
                 -4.0 * delta[1],                 # waist
@@ -106,12 +117,18 @@ class Mapper:
             self.q = self.q + np.clip(target - self.q, -MAX_JOINT_STEP, MAX_JOINT_STEP)
         else:
             delta = hand.pos - r["pos"]
+            if self.frame == "wrist":
+                delta = r["cam_frame"] @ delta
             pos = np.clip(r["ee_pos"] + self.gain * delta, WORKSPACE_LO, WORKSPACE_HI)
             if self.orientation == "easy":
-                # clockwise hand roll (seen by you) turns the gripper clockwise from above
-                rot = axis_angle([0, 0, 1], -wrap(hand.roll - r["roll"])) @ r["ee_rot"]
+                axis = r["cam_frame"][:, 1] if self.frame == "wrist" else [0, 0, 1]
+                rot = axis_angle(axis, -wrap(hand.roll - r["roll"])) @ r["ee_rot"]
             else:
-                rot = hand.rot @ r["rot"].T @ r["ee_rot"]
+                rot_delta = hand.rot @ r["rot"].T
+                if self.frame == "wrist":
+                    M = r["cam_frame"]
+                    rot_delta = M @ rot_delta @ M.T
+                rot = rot_delta @ r["ee_rot"]
             self.q = self.env.ik(pos, rot, self.q)
         return np.append(self.q, self.grip).astype(np.float32)
 

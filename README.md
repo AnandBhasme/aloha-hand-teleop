@@ -96,7 +96,8 @@ Start the teleoperation interface:
 | `SPACE` | **Engage / Clutch** | Pauses or resumes arm tracking. Move your hand to a comfortable rest position while paused. |
 | `ENTER` | **Save Episode** | Manually saves the current episode (successful tasks auto-save upon goal completion). |
 | `BACKSPACE` | **Discard Episode** | Resets the scene and clears the demonstration buffer if an error occurs. |
-| `v` | **Cycle Camera Views** | Cycles between 4 display modes: `operator`, `record` (top+wrist), `wrist`, and `dual`. |
+| `v` | **Cycle Camera Views** | Cycles between 4 display modes: `record` (wrist main+top inset), `top`, `dual`, and `operator`. |
+| `f` | **Toggle Motion Frame** | Toggles motion perspective: `wrist` (aligned to wrist cam) $\leftrightarrow$ `world` (aligned to table/top view). |
 | `m` | **Toggle Manual Mode** | Switches between Cartesian IK control and individual finger/wrist actuator control. |
 | `j` | **Cycle Mapping** | Cycles between Cartesian mode (`ee`), manual actuator mode (`manual`), and joint mode (`joints`). |
 | `o` | **Toggle Orientation** | Toggles easy gripper yaw twist vs full 3-axis rotational tracking. |
@@ -127,14 +128,18 @@ Moving your hand in space produces **zero motion**. Instead, individual hand art
 
 ---
 
-## Camera View Modes (`--view` or press `v`)
+## Camera View & Motion Perspective Modes (`--view`, `--frame`, keys `v` / `f`)
 
-You can switch what you see during live teleoperation by pressing **`v`** or launching with `--view <mode>`:
+You can switch what you see and how hand motions translate during live teleoperation by pressing **`v`** (view mode) and **`f`** (motion frame), or passing `--view` and `--frame`:
 
-* **`operator` (Default):** Third-person view from where you sit (with table plumb-line marker) + side elevation view + hand webcam.
-* **`record`:** The exact 2 camera streams recorded in the dataset: **Top View** (`top_work`, large 800×600) + **Wrist Camera** (`wrist_cam_right`, 400×300) + hand webcam. Clean view without artificial simulator markers.
-* **`wrist`:** Inverts the recorded views: **Wrist Camera** (`wrist_cam_right`, large 800×600) for micro-precision grasping alignment + **Top View** (`top_work`, 400×300) + hand webcam.
-* **`dual`:** Side-by-side view showing both recorded cameras at equal size (Top view on left, Wrist camera on right) with a corner picture-in-picture hand tracker.
+* **`record` (Default):** 
+  * **Main view (large 800×600):** **Wrist Camera** (`wrist_cam_right`) for high-precision eye-in-hand alignment.
+  * **Inset view (400×300):** **Top View** (`top_work`) showing overhead table context.
+  * **Hand Webcam (400×300):** Operator hand tracking preview.
+  * **Motion Perspective:** Automatically aligned to the **Wrist Camera's perspective** (`--frame wrist`). Moving your hand **Right** moves the gripper Right in the wrist camera view; moving your hand **Forward** plunges along the camera optical axis towards the target; moving your hand **Up** moves the gripper Up in the wrist camera view.
+* **`top`:** Inverts the views: **Top View** (`top_work`, large 800×600) + **Wrist Camera** (`wrist_cam_right`, 400×300) + hand webcam. Motion aligned to the overhead table coordinate frame.
+* **`dual`:** Side-by-side view showing both recorded cameras at equal size (Wrist camera on left, Top view on right) with a corner picture-in-picture hand tracker. Motion aligned to wrist camera perspective.
+* **`operator`:** Third-person view from where you sit (with table plumb-line marker) + side elevation view + hand webcam. Motion aligned to table/operator frame.
 
 ---
 
